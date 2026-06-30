@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt pytest pytest-asyncio
+      - run: pytest tests/ -v
+
+  trivy-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f docker/Dockerfile -t rag-ops-toolkit:ci .
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: rag-ops-toolkit:ci
+          format: table
+          exit-code: "1"
+          severity: CRITICAL,HIGH
+
+  push:
+    runs-on: ubuntu-latest
+    needs: [test, trivy-scan]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push
+        run: |
+          docker build -f docker/Dockerfile -t ghcr.io/sandeep9z/rag-ops-toolkit:${{ github.sha }} .
+          echo "Image built: ghcr.io/sandeep9z/rag-ops-toolkit:${{ github.sha }}"
